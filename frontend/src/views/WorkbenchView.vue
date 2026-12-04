@@ -76,6 +76,9 @@
       </div>
     </section>
 
+    <!-- 遗迹记录：层位关系定位与壁面复核（打破关系的结构化查询） -->
+    <StratumPositioning v-if="meta.key === 'feature_record'" />
+
     <p class="status-legend">
       <span v-for="item in statusSummary" :key="item.status" class="legend-item">{{ item.status }}：{{ item.count }}</span>
     </p>
@@ -145,6 +148,7 @@ import {
   runAction as applyAction,
 } from '@/api/backend-service'
 import type { EntryRow } from '@/data/types'
+import StratumPositioning from '@/views/StratumPositioning.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)

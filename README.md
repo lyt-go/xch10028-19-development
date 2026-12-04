@@ -11,14 +11,18 @@
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
+│   ├── src/views/StratumPositioning.vue 层位关系定位与壁面复核面板
+│   ├── src/api/stratum-positioning.ts   层位关系定位接口封装
 │   ├── src/data/modules.ts              18个业务模块配置
-│   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/stratum_positioning.py 层位关系定位专用路由
+│   ├── app/services/stratum_positioning.py 层位关系/定位单/壁面复核领域逻辑
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
 │   ├── app/services/base.py     共享服务骨架
-│   └── app/store.py          内存数据仓库与示例数据
+│   ├── app/store.py          内存数据仓库与示例数据
+│   └── tests/                层位关系定位领域与 HTTP 自测
 ├── .gitignore
 └── docker-compose.yml
 ```
@@ -69,9 +73,47 @@ npm run dev
 | 合作团队 | `cooperation_team` | 团队档案 | 团队名称、所属机构、参与人员 |
 | 公众传播 | `public_outreach` | 传播资料 | 资料名称、传播主题、目标受众 |
 
+## 层位关系定位与壁面复核
+
+遗迹「打破关系」原本只有一段填写说明，无法定位相关地层。系统新增结构化层位关系域，
+把地层先后关系建成有向边，并围绕一次壁面复核提供完整流程（前端在「遗迹记录」页或
+`/stratum-positioning` 打开）：
+
+| 数据表 / 服务对象 | key | 说明 |
+| --- | --- | --- |
+| 层位关系边 | `stratum_relation` | 同「探方+壁面」下两层之间的有向先后关系，支持现场补报（如反向边） |
+| 层位关系定位单 | `positioning_sheet` | 把筛选查到的先后关系整理成定位单，记录确认/争议/回环边与排除的邻方层 |
+| 壁面复核申请 | `wall_review` | 据定位单关联本次有效壁面，逐层办理复核 |
+| 检索快照 | `relation_search` | 保留每次使用的搜索条件与引用编号（REF-xxxx） |
+
+关键规则：
+
+- 同层号先区分探方和壁面；邻方同层号（如邻方第3层）不参与本张定位单。
+- 补报的反向边与原边闭成一圈即回环；回环上两条相反关系都不能作为已确认先后顺序，
+  只能作为争议证据并列打开。
+- 收到冲突时，可查同一次壁面申请里哪些层还能正式复核、把某层说明退回原记录员核对，
+  并能打开两条相反证据。
+- 有独立壁面照片和直接实测层序的层，可在限定实测范围内先行接受复核，也可等争议组
+  全部办完；已记录的关联与原图始终可查。
+- 补报关系边后可查看变更影响的层、定位单与壁面申请。
+
+专用接口前缀：`/api/stratum-positioning`（筛选、定位单、补报边、壁面复核、相反证据等）。
+
 ## 约定
 
 - 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 测试
+
+```bash
+make test-backend          # 后端层位关系定位领域全流程（独立临时库，37 项断言）
+make typecheck-frontend    # 前端 vue-tsc 类型检查
+make build-frontend        # 前端生产构建
+
+# HTTP 集成（需先在 127.0.0.1:80xx 启动后端，并设置 POSITIONING_BASE）
+POSITIONING_BASE=http://127.0.0.1:8000 \
+  backend/.venv/bin/python backend/tests/test_stratum_positioning_http.py
+```
